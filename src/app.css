@@ -1,0 +1,95 @@
+/* Basic CSS Styles for Site */
+
+/* Most of the styles had to be included in the TodoApp.svelte 
+file because they wouldn't appear otherwise */
+
+
+
+/* Root Colours for App */
+
+:root {
+    --backgroundColour: #d7dfd8;
+
+    --appColour: #ffffff;
+    --appAccentColour: #46934f;
+    --appAccentColour-highlight: #296632;
+    --appAccentColour-outline: #cbeacf; 
+
+    --textColour: #3e4940;
+    --symbolColour: #677a6b;
+
+    --lineColour: #e3e9ec;
+    
+    --redColour: #b3382c;
+    --redColour-highlight: #fbe9e7;
+}
+
+
+
+/* General / Body Styles */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0 auto;
+    padding: 5vw;
+    max-width: 800px;
+    font-family: "Google Sans", sans-serif;
+    color: var(--textColour);
+    background-color: var(--backgroundColour);
+}
+
+
+
+/* Styles for App Container / Surrounding Box */
+
+.container {
+    background-color: var(--appColour);
+    width: min(100%, 480px);
+    margin: 4vh auto;
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(28, 42, 46, 0.08), 0 12px 32px -8px rgba(28, 42, 46, 0.25);
+}
+
+.header-bondingContainer {
+    background-color: var(--appAccentColour);
+    color: #ffffff;
+    text-align: left;
+    padding: 28px 28px 24px;
+}
+
+.header-bondingContainer h1 {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.appBody-bondingContainer {
+    background-color: var(--appColour);
+    padding: 24px 28px 28px;
+}
+
+
+
+/* Responsive Layout for Smaller Sized Screens */
+
+@media (max-width: 480px) {
+    body {
+        padding: 16px;
+    }
+    .header-bondingContainer,
+    .appBody-bondingContainer {
+        padding-left: 20px;
+        padding-right: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+    }
+}
