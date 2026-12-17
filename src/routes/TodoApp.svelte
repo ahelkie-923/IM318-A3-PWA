@@ -3,9 +3,18 @@
     let todoItem = $state('');
     let todoList = $state([]);      
     let storedList;
+    let dueDate = $state('');
+    let priority = $state('Normal');
+    let filter = $state('All');
+    let editing = $state(null);
+    let editText = $state('');
+    let removed = $state([]);
+    let today = $state('');
+    const rank = { High: 0, Normal: 1, Low: 2 };
 
     // Check and load from localStorage when the app first loads
     onMount(() => {
+        today = new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
         storedList = localStorage.getItem('storedList');
         if (storedList) {
             todoList = JSON.parse(storedList);
@@ -25,8 +34,12 @@
         // 'adding' the todoItem to todoList
         todoList = [...todoList, {
             text: todoItem,
-            done: false
+            done: false,
+            due: dueDate,
+            priority: priority
         }];
+        dueDate = '';
+        priority = 'Normal';
 
         // clear todoItem
         todoItem = '';
@@ -41,16 +54,48 @@
 
     //$inspect(todoList);
 
-    // Remove individual items
-    function removeItem(index) {
-        // remove the identified item from the todoList
-        todoList.splice(index,1);
+    // Pending items: highest priority first, then earliest due date
+    let pendingList = $derived(
+        todoList.filter(item => !item.done).toSorted((a, b) =>
+            rank[a.priority ?? 'Normal'] - rank[b.priority ?? 'Normal'] ||
+            (a.due || '9999').localeCompare(b.due || '9999'))
+    );
+
+    // Remember deleted items and their positions so they can be restored
+    function remember(shouldRemove) {
+        removed = todoList
+            .map((item, index) => ({ item, index }))
+            .filter(entry => shouldRemove(entry.item));
+        todoList = todoList.filter(item => !shouldRemove(item));
+        editing = null;
         updateStorage();
+    }
+
+    // Remove individual items
+    function removeItem(target) {
+        remember(item => item === target);
     }
 
     // Remove all done items
     function removeDone() {
-        todoList = todoList.filter(item => !item.done);
+        remember(item => item.done);
+    }
+
+    function undo() {
+        for (const { item, index } of removed) todoList.splice(index, 0, item);
+        removed = [];
+        updateStorage();
+    }
+
+    function startEdit(item) {
+        editing = item;
+        editText = item.text;
+    }
+
+    function saveEdit(event) {
+        event.preventDefault();
+        if (editText.trim()) editing.text = editText.trim();
+        editing = null;
         updateStorage();
     }
 
@@ -61,7 +106,26 @@
     <label class="visually-hidden" for="todo-item">New task</label>
     <input type="text" name="todo-item" id="todo-item" placeholder="What needs doing?" required autocomplete="off" bind:value={todoItem} >
     <button type="submit" class="add-button">Add item</button>
+    <div class="extra-fields">
+        <label>Due date <input type="date" bind:value={dueDate}></label>
+        <label>Priority
+            <select bind:value={priority}>
+                <option>High</option>
+                <option>Normal</option>
+                <option>Low</option>
+            </select>
+        </label>
+    </div>
 </form>
+
+<div class="filters">
+    {#each ['All', 'Active', 'Completed'] as name}
+        <button type="button" class="filter-button" aria-pressed={filter === name} onclick={() => (filter = name)}>{name}</button>
+    {/each}
+    <span>{pendingCount} {pendingCount === 1 ? 'item' : 'items'} left</span>
+</div>
+
+{#if filter !== 'Completed'}
 
 <div class="todo-list">
     {#if todoList.length === 0}
@@ -70,22 +134,35 @@
         <p class="empty">Everything is done.</p>
     {:else}
         <ul>
-            {#each todoList as item, index}
-                {#if !item.done}
-                    <li>
+            {#each pendingList as item}
+                <li>
+                    {#if editing === item}
+                        <form class="edit-form" onsubmit={saveEdit}>
+                            <input type="text" aria-label="Edit task" required bind:value={editText}>
+                            <button type="submit" class="text-button">Save</button>
+                            <button type="button" class="text-button" onclick={() => (editing = null)}>Cancel</button>
+                        </form>
+                    {:else}
                         <label class="item-label">
                             <input type="checkbox" bind:checked={item.done} onchange={updateStorage}>
-                            <span class:done={item.done}>{item.text}</span>
+                            <span class:done={item.done}>
+                                {item.text}
+                                <small class:overdue={item.due && item.due < today}>
+                                    {item.priority ?? 'Normal'} priority{item.due ? `, due ${item.due}` : ''}{item.due && item.due < today ? ' (overdue)' : ''}
+                                </small>
+                            </span>
                         </label>
-                        <button type="button" class="remove-button" aria-label="Remove {item.text}" onclick={() => removeItem(index)}>&times;</button>
-                    </li>
-                {/if}
+                        <button type="button" class="text-button" aria-label="Edit {item.text}" onclick={() => startEdit(item)}>Edit</button>
+                        <button type="button" class="remove-button" aria-label="Remove {item.text}" onclick={() => removeItem(item)}>&times;</button>
+                    {/if}
+                </li>
             {/each}
         </ul>
     {/if}
 </div>
+{/if}
 
-{#if doneList.length > 0}
+{#if filter !== 'Active' && doneList.length > 0}
     <div class="done-list">
         <h2>Done items</h2>
         <ul>
@@ -95,6 +172,15 @@
         </ul>
         <button type="button" class="clear-button" onclick={removeDone}>Remove done items</button>
     </div>
+{:else if filter === 'Completed'}
+    <p class="empty">No completed items yet.</p>
+{/if}
+
+{#if removed.length > 0}
+    <p class="undo" role="status">
+        {removed.length === 1 ? 'Item' : `${removed.length} items`} removed.
+        <button type="button" class="text-button" onclick={undo}>Undo</button>
+    </p>
 {/if}
 
 
@@ -308,6 +394,63 @@
         background: var(--redColour-highlight);
         border-color: var(--redColour);
     }
+
+    /* ---------- New features ---------- */
+    .add-form { flex-wrap: wrap; }
+
+    .extra-fields, .filters, .edit-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .extra-fields { width: 100%; font-size: 0.9rem; color: var(--symbolColour); }
+
+    .extra-fields input, .extra-fields select, .edit-form input {
+        font: inherit;
+        padding: 6px 10px;
+        border: 1.5px solid var(--lineColour);
+        border-radius: 10px;
+        background: #f7f9fa;
+        color: var(--textColour);
+    }
+
+    .edit-form { flex: 1; padding: 6px 0; }
+    .edit-form input { flex: 1; min-width: 0; }
+
+    .filters { margin-bottom: 12px; }
+    .filters span { margin-left: auto; font-size: 0.9rem; color: var(--symbolColour); }
+
+    .filter-button, .text-button {
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 600;
+        padding: 6px 12px;
+        border: 1.5px solid var(--lineColour);
+        border-radius: 10px;
+        background: transparent;
+        color: var(--appAccentColour-highlight);
+        cursor: pointer;
+    }
+
+    .filter-button:hover, .text-button:hover { background: var(--appAccentColour-outline); }
+
+    .filter-button[aria-pressed="true"] {
+        background: var(--appAccentColour);
+        border-color: var(--appAccentColour);
+        color: #ffffff;
+    }
+
+    .filter-button:focus-visible, .text-button:focus-visible,
+    .extra-fields :focus-visible, .edit-form input:focus-visible {
+        outline: 3px solid var(--appAccentColour);
+        outline-offset: 2px;
+    }
+
+    small { display: block; color: var(--symbolColour); }
+    .overdue { color: var(--redColour); }
+    .undo { margin: 16px 0 0; color: var(--symbolColour); }
 
     /* Visually hidden, still read by screen readers */
     .visually-hidden {
